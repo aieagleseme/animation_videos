@@ -13,36 +13,72 @@ from googleapiclient.http import MediaFileUpload
 load_dotenv()
 SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
 
-def find_file(candidates, glob_patterns=()):
-    for name in candidates:
-        if name and Path(name).exists():
-            return Path(name)
-    for pat in glob_patterns:
-        matches = sorted(Path(".").glob(pat))
-        if matches:
-            return matches[0]
-    return None
+def inspect_json_files():
+    cfg = json.loads(Path("config.json").read_text(encoding="utf-8")) if Path("config.json").exists() else {}
+    secret_file = None
+    token_file = None
+
+    candidates = []
+    for key in ["YOUTUBE_CLIENT_SECRET_FILE", "YOUTUBE_TOKEN_FILE", "CLIENT_SECRETS_FILE", "TOKEN_FILE"]:
+        val = os.getenv(key)
+        if val and Path(val).exists():
+            candidates.append(Path(val))
+    for key in ["youtube_client_secret_file", "youtube_token_file", "client_secrets_file", "token_file"]:
+        val = cfg.get(key)
+        if val and Path(val).exists():
+            candidates.append(Path(val))
+    for p in sorted(Path(".").glob("*.json")):
+        if p.name not in {"package.json", "package-lock.json", "tsconfig.json", "config.json"}:
+            candidates.append(p)
+
+    seen = set()
+    for p in candidates:
+        rp = p.resolve()
+        if rp in seen:
+            continue
+        seen.add(rp)
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if isinstance(data, dict):
+            if "installed" in data or "web" in data:
+                if secret_file is None:
+                    secret_file = p
+            elif "refresh_token" in data or "token" in data or "access_token" in data:
+                if token_file is None:
+                    token_file = p
+    return secret_file, token_file
 
 def get_youtube_service():
-    cfg = json.loads(Path("config.json").read_text(encoding="utf-8")) if Path("config.json").exists() else {}
-    token_path = find_file(
-        [os.getenv("YOUTUBE_TOKEN_FILE"), cfg.get("youtube_token_file"), "token.json", "youtube_token.json"],
-        ["*token*.json"],
-    ) or Path("token.json")
-    secret_path = find_file(
-        [os.getenv("YOUTUBE_CLIENT_SECRET_FILE"), cfg.get("youtube_client_secret_file"), "client_secrets.json", "client_secret.json"],
-        ["*secret*.json"],
-    )
+    secret_path, token_path = inspect_json_files()
+    client_info = {}
+    if secret_path and secret_path.exists():
+        raw_secret = json.loads(secret_path.read_text(encoding="utf-8"))
+        client_info = raw_secret.get("installed") or raw_secret.get("web") or {}
 
-    creds = Credentials.from_authorized_user_file(str(token_path), SCOPES) if token_path.exists() else None
+    creds = None
+    if token_path and token_path.exists():
+        token_data = json.loads(token_path.read_text(encoding="utf-8"))
+        if "token" not in token_data and "access_token" in token_data:
+            token_data["token"] = token_data["access_token"]
+        if client_info:
+            token_data.setdefault("client_id", client_info.get("client_id"))
+            token_data.setdefault("client_secret", client_info.get("client_secret"))
+            token_data.setdefault("token_uri", client_info.get("token_uri", "https://oauth2.googleapis.com/token"))
+        if all(token_data.get(k) for k in ("client_id", "client_secret", "refresh_token")):
+            creds = Credentials.from_authorized_user_info(token_data, SCOPES)
+
     if not creds or not creds.valid:
         if creds and creds.expired and creds.refresh_token:
             creds.refresh(Request())
         else:
-            if not secret_path:
-                raise FileNotFoundError("YouTube client_secret*.json not found in ~/animation_videos")
+            if not secret_path or not secret_path.exists():
+                raise FileNotFoundError("No OAuth client_secret JSON (with 'installed' or 'web') found in ~/animation_videos")
             creds = InstalledAppFlow.from_client_secrets_file(str(secret_path), SCOPES).run_local_server(port=0)
-        token_path.write_text(creds.to_json(), encoding="utf-8")
+        save_target = token_path or Path("token.json")
+        save_target.write_text(creds.to_json(), encoding="utf-8")
+
     return build("youtube", "v3", credentials=creds)
 
 def render_short(manifest_path: Path, output_mp4: Path):
@@ -75,11 +111,12 @@ def upload_to_youtube(video_path: Path, manifest_data: dict, privacy: str = "pub
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
-        print("Usage: python scripts/render_and_upload.py <manifest.json> [--render-only] [--private]")
+        print("Usage: python scripts/render_and_upload.py <manifest.json> [--render-only] [--upload-only] [--private]")
         sys.exit(1)
     manifest_file = Path(sys.argv[1])
     data = json.loads(manifest_file.read_text(encoding="utf-8"))
     mp4_file = Path("out") / f"{data['id']}.mp4"
-    render_short(manifest_file, mp4_file)
+    if "--upload-only" not in sys.argv:
+        render_short(manifest_file, mp4_file)
     if "--render-only" not in sys.argv:
         upload_to_youtube(mp4_file, data, privacy="private" if "--private" in sys.argv else "public")
