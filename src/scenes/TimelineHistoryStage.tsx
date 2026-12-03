@@ -8,15 +8,18 @@ export const TimelineHistoryStage: React.FC<{ data: TimelineSceneData }> = ({ da
   const { fps } = useVideoConfig();
   const spineHeightPct = interpolate(frame, [0, 75], [0, 100], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
 
+  const badgeText = data.badgeTa || 'படிப்படியான நிகழ்வுகள்';
+  const headerText = data.headerTa || 'முக்கிய கட்டங்கள்';
+
   return (
     <div style={{ width: '100%', height: '100%', background: 'radial-gradient(circle at 30% 25%, #0F2942 0%, #050811 100%)', position: 'relative' }}>
       <AmbientParticleField mode="dust" count={24} />
       <LivingElement delayFrames={0} preset="snappy" floatPx={3} style={{ position: 'absolute', top: 205, left: 64, right: 170 }}>
         <div style={{ display: 'inline-block', padding: '8px 20px', borderRadius: 999, backgroundColor: '#38BDF8', color: '#090E1A', fontFamily: '"Noto Sans Tamil", sans-serif', fontSize: 26, fontWeight: 700, lineHeight: 1.48 }}>
-          {data.badgeTa}
+          {badgeText}
         </div>
         <div style={{ fontFamily: '"Noto Sans Tamil", sans-serif', fontSize: 42, fontWeight: 700, lineHeight: 1.48, color: '#F8FAFC', marginTop: 12 }}>
-          {data.headerTa}
+          {headerText}
         </div>
       </LivingElement>
 
@@ -25,7 +28,7 @@ export const TimelineHistoryStage: React.FC<{ data: TimelineSceneData }> = ({ da
       </div>
 
       <div style={{ position: 'absolute', top: 400, left: 126, right: 170, display: 'flex', flexDirection: 'column', gap: 22 }}>
-        {data.milestones.slice(0, 3).map((item, idx) => {
+        {(data.milestones || []).slice(0, 3).map((item, idx) => {
           const delay = 14 + idx * 20;
           const pop = spring({ frame: frame - delay, fps, config: SPRING_PRESETS.pop });
           const accent = item.accentColor ?? '#FACC15';
