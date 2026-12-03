@@ -1,5 +1,5 @@
 import React from 'react';
-import { Img, staticFile, useVideoConfig } from 'remotion';
+import { Img, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
 import { HumanCharacterRig } from '../characters/HumanCharacterRig';
 import { AmbientParticleField, LivingElement } from '../engine/MotionPrimitives';
 import { CastProfile, CharacterActor, DialogueSceneData, DialogueSetting, WordTiming } from '../types/scene';
@@ -22,13 +22,19 @@ export const CharacterDialogueStage: React.FC<{
   words: WordTiming[];
   cast?: Record<string, CastProfile>;
 }> = ({ data, globalFrame, words, cast }) => {
+  const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const currentMs = (globalFrame / fps) * 1000;
   const isAudioActive = words.some((w) => currentMs >= w.startMs - 40 && currentMs <= w.endMs + 60);
 
   const theme = SETTING_THEMES[data.setting] || SETTING_THEMES.village;
-  const ext = data as DialogueSceneData & { shotType?: 'wide' | 'medium' | 'closeup'; backgroundImage?: string };
+  const ext = data as DialogueSceneData & {
+    shotType?: 'wide' | 'medium' | 'closeup';
+    backgroundImage?: string;
+    weather?: 'clear' | 'rain' | 'storm' | 'night' | 'golden';
+  };
   const shotType = ext.shotType || 'medium';
+  const weather = ext.weather || 'clear';
 
   const resolvedActors: CharacterActor[] = (data.actors || []).slice(0, shotType === 'closeup' ? 1 : 2).map((actor, idx) => {
     const profile = cast?.[actor.id];
@@ -48,6 +54,7 @@ export const CharacterDialogueStage: React.FC<{
 
   const stageScale = shotType === 'closeup' ? 1.48 : shotType === 'medium' ? 1.18 : 0.96;
   const stageBottom = shotType === 'closeup' ? 430 : shotType === 'medium' ? 540 : 620;
+  const lightningFlash = weather === 'storm' && (frame % 135 === 40 || frame % 135 === 43);
 
   return (
     <div style={{ width: '100%', height: '100%', background: theme.bg, position: 'relative', overflow: 'hidden' }}>
@@ -60,6 +67,12 @@ export const CharacterDialogueStage: React.FC<{
             width: '100%',
             height: '100%',
             objectFit: 'cover',
+            filter:
+              weather === 'night'
+                ? 'brightness(0.55) saturate(0.85)'
+                : weather === 'rain' || weather === 'storm'
+                ? 'brightness(0.68) contrast(1.08)'
+                : 'brightness(0.95)',
             transform: `scale(${shotType === 'closeup' ? 1.24 : shotType === 'medium' ? 1.1 : 1.0})`,
           }}
         />
@@ -77,7 +90,20 @@ export const CharacterDialogueStage: React.FC<{
         />
       )}
 
-      <AmbientParticleField mode={theme.particle} count={18} />
+      {weather === 'night' && (
+        <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(9, 14, 38, 0.42)', pointerEvents: 'none' }} />
+      )}
+      {weather === 'golden' && (
+        <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(251, 191, 36, 0.18) 0%, transparent 65%)', pointerEvents: 'none' }} />
+      )}
+      {lightningFlash && (
+        <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(255, 255, 255, 0.55)', pointerEvents: 'none' }} />
+      )}
+
+      <AmbientParticleField
+        mode={weather === 'rain' || weather === 'storm' ? 'rain' : weather === 'night' ? 'stars' : theme.particle}
+        count={weather === 'rain' || weather === 'storm' ? 42 : 20}
+      />
 
       <LivingElement delayFrames={0} preset="snappy" floatPx={3} style={{ position: 'absolute', top: 205, left: 64, right: 170 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>

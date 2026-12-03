@@ -92,11 +92,21 @@ def find_narration(spec: dict, fallback: str) -> str:
                 lines.append(t.strip())
     return " ".join(lines) if lines else fallback
 
+
+def attach_background_plate(p: dict):
+    bg_name = p.get("backgroundName") or p.get("setting") or "village"
+    for candidate in (bg_name, p.get("setting", "village")):
+        plate = Path("public/backgrounds") / f"{candidate}.png"
+        if plate.exists():
+            p["backgroundImage"] = f"backgrounds/{candidate}.png"
+            break
+
 def normalize_payload(p: dict, title: str, cast: dict, scene_idx: int) -> dict:
     kind = p.get("kind", "dialogue")
     shot_cycle = ["wide", "medium", "closeup", "medium"]
     if kind == "dialogue":
         p.setdefault("setting", "village")
+        attach_background_plate(p)
         if p.get("shotType") not in ("wide", "medium", "closeup"):
             p["shotType"] = shot_cycle[scene_idx % len(shot_cycle)]
         p.setdefault("chapterBadgeTa", f"பகுதி {scene_idx + 1}")
