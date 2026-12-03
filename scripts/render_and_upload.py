@@ -1,6 +1,5 @@
 import json
 import os
-import pickle
 import subprocess
 import sys
 from pathlib import Path
@@ -38,89 +37,52 @@ def get_youtube_service():
     for k, v in os.environ.items():
         merged[k.lower()] = v
 
-    cid = first_value(merged, ["youtube_client_id", "yt_client_id", "google_client_id", "client_id"])
-    csec = first_value(merged, ["youtube_client_secret", "yt_client_secret", "google_client_secret", "client_secret"])
-    rtok = first_value(merged, ["youtube_refresh_token", "yt_refresh_token", "google_refresh_token", "refresh_token"])
+    cid = first_value(merged, ["yt_client_id", "youtube_client_id", "google_client_id", "client_id"])
+    csec = first_value(merged, ["yt_client_secret", "youtube_client_secret", "google_client_secret", "client_secret"])
+    rtok = first_value(merged, ["yt_refresh_token", "youtube_refresh_token", "google_refresh_token", "refresh_token"])
 
-    token_save_path = Path("credentials/token.json")
-    token_save_path.parent.mkdir(parents=True, exist_ok=True)
+    token_path = Path("credentials/token.json")
+    token_path.parent.mkdir(parents=True, exist_ok=True)
 
-    if cid and csec and rtok:
+    creds = None
+    if token_path.exists():
+        token_data = json.loads(token_path.read_text(encoding="utf-8"))
+        if cid:
+            token_data.setdefault("client_id", cid)
+        if csec:
+            token_data.setdefault("client_secret", csec)
+        token_data.setdefault("token_uri", "https://oauth2.googleapis.com/token")
+        if all(token_data.get(k) for k in ("client_id", "client_secret", "refresh_token")):
+            creds = Credentials.from_authorized_user_info(token_data, SCOPES)
+
+    if not creds and cid and csec and rtok:
         creds = Credentials(
-            token=first_value(merged, ["youtube_access_token", "yt_access_token", "access_token"]),
+            token=first_value(merged, ["yt_access_token", "youtube_access_token", "access_token"]),
             refresh_token=rtok,
             token_uri="https://oauth2.googleapis.com/token",
             client_id=cid,
             client_secret=csec,
             scopes=SCOPES,
         )
-        if not creds.valid and creds.refresh_token:
-            creds.refresh(Request())
-        token_save_path.write_text(creds.to_json(), encoding="utf-8")
-        return build("youtube", "v3", credentials=creds)
-
-    for folder in [Path("credentials"), Path(".")]:
-        if not folder.exists():
-            continue
-        for p in sorted(folder.glob("*.pickle")):
-            try:
-                creds = pickle.loads(p.read_bytes())
-                if creds and getattr(creds, "refresh_token", None):
-                    if not creds.valid:
-                        creds.refresh(Request())
-                    token_save_path.write_text(creds.to_json(), encoding="utf-8")
-                    return build("youtube", "v3", credentials=creds)
-            except Exception:
-                pass
-
-    secret_file = None
-    token_file = None
-    json_candidates = []
-    for folder in [Path("credentials"), Path(".")]:
-        if folder.exists():
-            for p in sorted(folder.glob("*.json")):
-                if p.name not in {"package.json", "package-lock.json", "tsconfig.json", "config.json"}:
-                    json_candidates.append(p)
-
-    for p in json_candidates:
-        try:
-            data = json.loads(p.read_text(encoding="utf-8"))
-        except Exception:
-            continue
-        if isinstance(data, dict):
-            if ("installed" in data or "web" in data) and secret_file is None:
-                secret_file = p
-            elif ("refresh_token" in data or "token" in data or "access_token" in data) and token_file is None:
-                token_file = p
-
-    client_info = {}
-    if secret_file and secret_file.exists():
-        raw_secret = json.loads(secret_file.read_text(encoding="utf-8"))
-        client_info = raw_secret.get("installed") or raw_secret.get("web") or {}
-
-    creds = None
-    if token_file and token_file.exists():
-        token_data = json.loads(token_file.read_text(encoding="utf-8"))
-        if "token" not in token_data and "access_token" in token_data:
-            token_data["token"] = token_data["access_token"]
-        if client_info:
-            token_data.setdefault("client_id", client_info.get("client_id"))
-            token_data.setdefault("client_secret", client_info.get("client_secret"))
-            token_data.setdefault("token_uri", client_info.get("token_uri", "https://oauth2.googleapis.com/token"))
-        if all(token_data.get(k) for k in ("client_id", "client_secret", "refresh_token")):
-            creds = Credentials.from_authorized_user_info(token_data, SCOPES)
 
     if not creds or not creds.valid:
         if creds and creds.expired and creds.refresh_token:
             creds.refresh(Request())
         else:
-            if not secret_file or not secret_file.exists():
-                raise FileNotFoundError(
-                    "Add YouTube credentials to ~/animation_videos/.env (YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET, YOUTUBE_REFRESH_TOKEN) "
-                    "or place client_secret.json inside ~/animation_videos/credentials/"
-                )
-            creds = InstalledAppFlow.from_client_secrets_file(str(secret_file), SCOPES).run_local_server(port=0)
-        token_save_path.write_text(creds.to_json(), encoding="utf-8")
+            if not cid or not csec:
+                raise RuntimeError("Missing YT_CLIENT_ID or YT_CLIENT_SECRET in ~/animation_videos/.env")
+            client_config = {
+                "installed": {
+                    "client_id": cid,
+                    "client_secret": csec,
+                    "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+                    "token_uri": "https://oauth2.googleapis.com/token",
+                    "redirect_uris": ["http://localhost"],
+                }
+            }
+            creds = InstalledAppFlow.from_client_config(client_config, SCOPES).run_local_server(port=0)
+        token_path.write_text(creds.to_json(), encoding="utf-8")
+        print(f"Saved YouTube OAuth token -> {token_path}")
 
     return build("youtube", "v3", credentials=creds)
 
