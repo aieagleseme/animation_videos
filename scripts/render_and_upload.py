@@ -13,16 +13,26 @@ from googleapiclient.http import MediaFileUpload
 load_dotenv()
 SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
 
-def find_file(candidates):
+def find_file(candidates, glob_patterns=()):
     for name in candidates:
         if name and Path(name).exists():
             return Path(name)
+    for pat in glob_patterns:
+        matches = sorted(Path(".").glob(pat))
+        if matches:
+            return matches[0]
     return None
 
 def get_youtube_service():
     cfg = json.loads(Path("config.json").read_text(encoding="utf-8")) if Path("config.json").exists() else {}
-    token_path = find_file([os.getenv("YOUTUBE_TOKEN_FILE"), cfg.get("youtube_token_file"), "token.json", "youtube_token.json"]) or Path("token.json")
-    secret_path = find_file([os.getenv("YOUTUBE_CLIENT_SECRET_FILE"), cfg.get("youtube_client_secret_file"), "client_secrets.json", "client_secret.json"])
+    token_path = find_file(
+        [os.getenv("YOUTUBE_TOKEN_FILE"), cfg.get("youtube_token_file"), "token.json", "youtube_token.json"],
+        ["*token*.json"],
+    ) or Path("token.json")
+    secret_path = find_file(
+        [os.getenv("YOUTUBE_CLIENT_SECRET_FILE"), cfg.get("youtube_client_secret_file"), "client_secrets.json", "client_secret.json"],
+        ["*secret*.json"],
+    )
 
     creds = Credentials.from_authorized_user_file(str(token_path), SCOPES) if token_path.exists() else None
     if not creds or not creds.valid:
@@ -30,7 +40,7 @@ def get_youtube_service():
             creds.refresh(Request())
         else:
             if not secret_path:
-                raise FileNotFoundError("YouTube client_secrets.json not found in ~/animation_videos")
+                raise FileNotFoundError("YouTube client_secret*.json not found in ~/animation_videos")
             creds = InstalledAppFlow.from_client_secrets_file(str(secret_path), SCOPES).run_local_server(port=0)
         token_path.write_text(creds.to_json(), encoding="utf-8")
     return build("youtube", "v3", credentials=creds)
@@ -39,7 +49,10 @@ def render_short(manifest_path: Path, output_mp4: Path):
     output_mp4.parent.mkdir(parents=True, exist_ok=True)
     manifest_data = json.loads(manifest_path.read_text(encoding="utf-8"))
     props_arg = json.dumps({"manifest": manifest_data}, ensure_ascii=False)
-    subprocess.run(["npx", "remotion", "render", "src/index.ts", "TamilAnimatedShort", str(output_mp4), f"--props={props_arg}", "--codec=h264", "--crf=18", "--pixel-format=yuv420p"], check=True)
+    subprocess.run(
+        ["npx", "remotion", "render", "src/index.ts", "TamilAnimatedShort", str(output_mp4), f"--props={props_arg}", "--codec=h264", "--crf=18", "--pixel-format=yuv420p"],
+        check=True,
+    )
     print(f"Rendered 1080x1920 60fps Short -> {output_mp4}")
 
 def upload_to_youtube(video_path: Path, manifest_data: dict, privacy: str = "public"):
