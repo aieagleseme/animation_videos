@@ -3,6 +3,7 @@ import { AbsoluteFill, Audio, Sequence, staticFile, useCurrentFrame, useVideoCon
 import { CameraRig } from '../engine/CameraRig';
 import { EpisodeManifest } from '../types/scene';
 import { TamilKineticCaption } from '../typography/TamilKineticCaption';
+import { CharacterDialogueStage } from './CharacterDialogueStage';
 import { FactMetricStage } from './FactMetricStage';
 import { ScienceCutawayStage } from './ScienceCutawayStage';
 import { StoryParallaxStage } from './StoryParallaxStage';
@@ -23,6 +24,9 @@ export const UniversalShort: React.FC<{ manifest: EpisodeManifest }> = ({ manife
             {scene.payload.kind === 'story' && <StoryParallaxStage data={scene.payload} />}
             {scene.payload.kind === 'fact' && <FactMetricStage data={scene.payload} />}
             {scene.payload.kind === 'timeline' && <TimelineHistoryStage data={scene.payload} />}
+            {scene.payload.kind === 'dialogue' && (
+              <CharacterDialogueStage data={scene.payload} globalFrame={frame} words={manifest.words} cast={manifest.cast} />
+            )}
           </CameraRig>
         </Sequence>
       ))}

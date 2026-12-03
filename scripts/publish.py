@@ -2,7 +2,7 @@ import json
 import re
 import sys
 from pathlib import Path
-from generate_episode import build_manifest, call_llm_json
+from generate_episode import build_manifest, call_llm_json, load_cast_bible
 from render_and_upload import render_short, upload_to_youtube
 
 if __name__ == "__main__":
@@ -15,9 +15,10 @@ if __name__ == "__main__":
     private_mode = "--private" in sys.argv
     render_only = "--render-only" in sys.argv
 
+    bible = load_cast_bible()
     slug = re.sub(r"[^a-z0-9]+", "_", topic.lower()).strip("_")[:36] or "tamil_short"
-    spec = call_llm_json(topic, genre)
-    manifest_path = build_manifest(spec, slug, genre)
+    spec = call_llm_json(topic, genre, bible)
+    manifest_path = build_manifest(spec, slug, genre, bible)
 
     manifest_data = json.loads(manifest_path.read_text(encoding="utf-8"))
     mp4_path = Path("out") / f"{slug}.mp4"
