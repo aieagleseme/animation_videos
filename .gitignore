@@ -10,3 +10,4 @@ dist/
 !package.json
 !tsconfig.json
 !config.example.json
+credentials/

@@ -1,5 +1,6 @@
 import json
 import os
+import pickle
 import subprocess
 import sys
 from pathlib import Path
@@ -10,56 +11,96 @@ from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 
-load_dotenv()
+load_dotenv(dotenv_path=Path(".env"), override=True)
 SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
 
-def inspect_json_files():
+def flatten_dict(d, out=None):
+    if out is None:
+        out = {}
+    if isinstance(d, dict):
+        for k, v in d.items():
+            if isinstance(v, (str, int, float)):
+                out[k.lower()] = str(v)
+            elif isinstance(v, dict):
+                flatten_dict(v, out)
+    return out
+
+def first_value(mapping, keys):
+    for k in keys:
+        val = mapping.get(k.lower())
+        if val and str(val).strip():
+            return str(val).strip()
+    return None
+
+def get_youtube_service():
     cfg = json.loads(Path("config.json").read_text(encoding="utf-8")) if Path("config.json").exists() else {}
+    merged = flatten_dict(cfg)
+    for k, v in os.environ.items():
+        merged[k.lower()] = v
+
+    cid = first_value(merged, ["youtube_client_id", "yt_client_id", "google_client_id", "client_id"])
+    csec = first_value(merged, ["youtube_client_secret", "yt_client_secret", "google_client_secret", "client_secret"])
+    rtok = first_value(merged, ["youtube_refresh_token", "yt_refresh_token", "google_refresh_token", "refresh_token"])
+
+    token_save_path = Path("credentials/token.json")
+    token_save_path.parent.mkdir(parents=True, exist_ok=True)
+
+    if cid and csec and rtok:
+        creds = Credentials(
+            token=first_value(merged, ["youtube_access_token", "yt_access_token", "access_token"]),
+            refresh_token=rtok,
+            token_uri="https://oauth2.googleapis.com/token",
+            client_id=cid,
+            client_secret=csec,
+            scopes=SCOPES,
+        )
+        if not creds.valid and creds.refresh_token:
+            creds.refresh(Request())
+        token_save_path.write_text(creds.to_json(), encoding="utf-8")
+        return build("youtube", "v3", credentials=creds)
+
+    for folder in [Path("credentials"), Path(".")]:
+        if not folder.exists():
+            continue
+        for p in sorted(folder.glob("*.pickle")):
+            try:
+                creds = pickle.loads(p.read_bytes())
+                if creds and getattr(creds, "refresh_token", None):
+                    if not creds.valid:
+                        creds.refresh(Request())
+                    token_save_path.write_text(creds.to_json(), encoding="utf-8")
+                    return build("youtube", "v3", credentials=creds)
+            except Exception:
+                pass
+
     secret_file = None
     token_file = None
+    json_candidates = []
+    for folder in [Path("credentials"), Path(".")]:
+        if folder.exists():
+            for p in sorted(folder.glob("*.json")):
+                if p.name not in {"package.json", "package-lock.json", "tsconfig.json", "config.json"}:
+                    json_candidates.append(p)
 
-    candidates = []
-    for key in ["YOUTUBE_CLIENT_SECRET_FILE", "YOUTUBE_TOKEN_FILE", "CLIENT_SECRETS_FILE", "TOKEN_FILE"]:
-        val = os.getenv(key)
-        if val and Path(val).exists():
-            candidates.append(Path(val))
-    for key in ["youtube_client_secret_file", "youtube_token_file", "client_secrets_file", "token_file"]:
-        val = cfg.get(key)
-        if val and Path(val).exists():
-            candidates.append(Path(val))
-    for p in sorted(Path(".").glob("*.json")):
-        if p.name not in {"package.json", "package-lock.json", "tsconfig.json", "config.json"}:
-            candidates.append(p)
-
-    seen = set()
-    for p in candidates:
-        rp = p.resolve()
-        if rp in seen:
-            continue
-        seen.add(rp)
+    for p in json_candidates:
         try:
             data = json.loads(p.read_text(encoding="utf-8"))
         except Exception:
             continue
         if isinstance(data, dict):
-            if "installed" in data or "web" in data:
-                if secret_file is None:
-                    secret_file = p
-            elif "refresh_token" in data or "token" in data or "access_token" in data:
-                if token_file is None:
-                    token_file = p
-    return secret_file, token_file
+            if ("installed" in data or "web" in data) and secret_file is None:
+                secret_file = p
+            elif ("refresh_token" in data or "token" in data or "access_token" in data) and token_file is None:
+                token_file = p
 
-def get_youtube_service():
-    secret_path, token_path = inspect_json_files()
     client_info = {}
-    if secret_path and secret_path.exists():
-        raw_secret = json.loads(secret_path.read_text(encoding="utf-8"))
+    if secret_file and secret_file.exists():
+        raw_secret = json.loads(secret_file.read_text(encoding="utf-8"))
         client_info = raw_secret.get("installed") or raw_secret.get("web") or {}
 
     creds = None
-    if token_path and token_path.exists():
-        token_data = json.loads(token_path.read_text(encoding="utf-8"))
+    if token_file and token_file.exists():
+        token_data = json.loads(token_file.read_text(encoding="utf-8"))
         if "token" not in token_data and "access_token" in token_data:
             token_data["token"] = token_data["access_token"]
         if client_info:
@@ -73,11 +114,13 @@ def get_youtube_service():
         if creds and creds.expired and creds.refresh_token:
             creds.refresh(Request())
         else:
-            if not secret_path or not secret_path.exists():
-                raise FileNotFoundError("No OAuth client_secret JSON (with 'installed' or 'web') found in ~/animation_videos")
-            creds = InstalledAppFlow.from_client_secrets_file(str(secret_path), SCOPES).run_local_server(port=0)
-        save_target = token_path or Path("token.json")
-        save_target.write_text(creds.to_json(), encoding="utf-8")
+            if not secret_file or not secret_file.exists():
+                raise FileNotFoundError(
+                    "Add YouTube credentials to ~/animation_videos/.env (YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET, YOUTUBE_REFRESH_TOKEN) "
+                    "or place client_secret.json inside ~/animation_videos/credentials/"
+                )
+            creds = InstalledAppFlow.from_client_secrets_file(str(secret_file), SCOPES).run_local_server(port=0)
+        token_save_path.write_text(creds.to_json(), encoding="utf-8")
 
     return build("youtube", "v3", credentials=creds)
 
