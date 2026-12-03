@@ -32,12 +32,63 @@ def is_port_open(port: int) -> bool:
         s.settimeout(0.5)
         return s.connect_ex(("127.0.0.1", port)) == 0
 
+def has_local_diffusers() -> bool:
+    try:
+        import torch, diffusers
+        return True
+    except ImportError:
+        return False
+
 def detect_backend() -> str:
     if is_port_open(8188):
         return "comfyui"
     if is_port_open(7860):
         return "drawthings"
+    if has_local_diffusers():
+        return "mps_diffusers"
     return "none"
+
+def generate_via_mps(prompt: str, out_path: Path, init_image: Path | None = None, denoising: float = 0.45):
+    import torch
+    from PIL import Image
+    from diffusers import StableDiffusionXLPipeline, StableDiffusionXLImg2ImgPipeline
+
+    model_id = os.getenv("LOCAL_SD_MODEL", "segmind/SSD-1B")
+    device = "mps" if torch.backends.mps.is_available() else "cpu"
+    dtype = torch.float16 if device == "mps" else torch.float32
+    print(f"Generating with {model_id} on Apple Silicon ({device})...")
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    if init_image and init_image.exists():
+        pipe = StableDiffusionXLImg2ImgPipeline.from_pretrained(
+            model_id, torch_dtype=dtype, use_safetensors=True, variant="fp16"
+        ).to(device)
+        pipe.enable_attention_slicing()
+        base_img = Image.open(init_image).convert("RGB").resize((768, 1344))
+        result = pipe(
+            prompt=prompt + STYLE_SUFFIX,
+            negative_prompt=NEGATIVE_PROMPT,
+            image=base_img,
+            strength=denoising,
+            num_inference_steps=22,
+            guidance_scale=7.0,
+        ).images[0]
+    else:
+        pipe = StableDiffusionXLPipeline.from_pretrained(
+            model_id, torch_dtype=dtype, use_safetensors=True, variant="fp16"
+        ).to(device)
+        pipe.enable_attention_slicing()
+        result = pipe(
+            prompt=prompt + STYLE_SUFFIX,
+            negative_prompt=NEGATIVE_PROMPT,
+            width=768,
+            height=1344,
+            num_inference_steps=22,
+            guidance_scale=7.0,
+        ).images[0]
+
+    result.save(out_path)
+    print(f"Saved 2D storybook plate -> {out_path}")
 
 def generate_via_drawthings(prompt: str, out_path: Path, init_image: Path | None = None, denoising: float = 0.45):
     base_url = os.getenv("DRAWTHINGS_URL", "http://127.0.0.1:7860").rstrip("/")
@@ -89,7 +140,6 @@ def get_comfyui_checkpoint() -> str:
 def generate_via_comfyui(prompt: str, out_path: Path):
     base_url = os.getenv("COMFYUI_URL", "http://127.0.0.1:8188").rstrip("/")
     ckpt = get_comfyui_checkpoint()
-    print(f"Using ComfyUI checkpoint: {ckpt}")
     workflow = {
         "3": {"class_type": "KSampler", "inputs": {"seed": int(time.time()) % 1000000, "steps": 24, "cfg": 7.0, "sampler_name": "dpmpp_2m", "scheduler": "karras", "denoise": 1.0, "model": ["4", 0], "positive": ["6", 0], "negative": ["7", 0], "latent_image": ["5", 0]}},
         "4": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": ckpt}},
@@ -127,8 +177,7 @@ def generate_via_comfyui(prompt: str, out_path: Path):
 def generate_plate(name: str, custom_prompt: str | None = None, init_name: str | None = None, denoising: float = 0.45):
     backend = detect_backend()
     if backend == "none":
-        print("No local SDXL server is running yet.")
-        print("Start ComfyUI (port 8188) OR open Draw Things -> Settings -> enable HTTP Server (port 7860), then re-run.")
+        print("No local SDXL backend available.")
         sys.exit(1)
 
     prompt = custom_prompt or PRESET_SCENES.get(name, name)
@@ -137,12 +186,14 @@ def generate_plate(name: str, custom_prompt: str | None = None, init_name: str |
 
     if backend == "comfyui":
         generate_via_comfyui(prompt, out_file)
-    else:
+    elif backend == "drawthings":
         generate_via_drawthings(prompt, out_file, init_image=init_file, denoising=denoising)
+    else:
+        generate_via_mps(prompt, out_file, init_image=init_file, denoising=denoising)
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
-        print("Usage: python scripts/generate_backgrounds.py <all|village|palace|temple|classroom|room|outdoor>")
+        print("Usage: python scripts/generate_backgrounds.py <status|all|village|palace|temple|classroom|room|outdoor>")
         sys.exit(1)
 
     cmd = sys.argv[1].lower()
