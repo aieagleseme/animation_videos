@@ -1,5 +1,5 @@
 from __future__ import annotations
-import base64, json, os, sys, time, urllib.request
+import base64, json, os, socket, sys, time, urllib.request
 from pathlib import Path
 from dotenv import load_dotenv
 
@@ -26,6 +26,18 @@ PRESET_SCENES: dict[str, str] = {
     "office": "Clean modern Tamil office interior, wooden desk, bookshelves, large window overlooking green city, soft daylight",
     "outdoor": "Lush South Indian riverbank with a giant banyan tree, distant misty hills, calm water reflection, golden hour sky",
 }
+
+def is_port_open(port: int) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.settimeout(0.5)
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+def detect_backend() -> str:
+    if is_port_open(8188):
+        return "comfyui"
+    if is_port_open(7860):
+        return "drawthings"
+    return "none"
 
 def generate_via_drawthings(prompt: str, out_path: Path, init_image: Path | None = None, denoising: float = 0.45):
     base_url = os.getenv("DRAWTHINGS_URL", "http://127.0.0.1:7860").rstrip("/")
@@ -59,9 +71,25 @@ def generate_via_drawthings(prompt: str, out_path: Path, init_image: Path | None
         out_path.write_bytes(base64.b64decode(img_b64))
         print(f"Saved 2D storybook plate -> {out_path}")
 
+def get_comfyui_checkpoint() -> str:
+    base_url = os.getenv("COMFYUI_URL", "http://127.0.0.1:8188").rstrip("/")
+    env_ckpt = os.getenv("COMFYUI_CKPT")
+    if env_ckpt:
+        return env_ckpt
+    try:
+        with urllib.request.urlopen(f"{base_url}/object_info/CheckpointLoaderSimple", timeout=10) as resp:
+            info = json.loads(resp.read().decode("utf-8"))
+            ckpts = info["CheckpointLoaderSimple"]["input"]["required"]["ckpt_name"][0]
+            if ckpts:
+                return ckpts[0]
+    except Exception:
+        pass
+    return "sd_xl_base_1.0.safetensors"
+
 def generate_via_comfyui(prompt: str, out_path: Path):
     base_url = os.getenv("COMFYUI_URL", "http://127.0.0.1:8188").rstrip("/")
-    ckpt = os.getenv("COMFYUI_CKPT", "sd_xl_base_1.0.safetensors")
+    ckpt = get_comfyui_checkpoint()
+    print(f"Using ComfyUI checkpoint: {ckpt}")
     workflow = {
         "3": {"class_type": "KSampler", "inputs": {"seed": int(time.time()) % 1000000, "steps": 24, "cfg": 7.0, "sampler_name": "dpmpp_2m", "scheduler": "karras", "denoise": 1.0, "model": ["4", 0], "positive": ["6", 0], "negative": ["7", 0], "latent_image": ["5", 0]}},
         "4": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": ckpt}},
@@ -97,7 +125,12 @@ def generate_via_comfyui(prompt: str, out_path: Path):
     raise TimeoutError("ComfyUI generation timed out.")
 
 def generate_plate(name: str, custom_prompt: str | None = None, init_name: str | None = None, denoising: float = 0.45):
-    backend = os.getenv("BG_BACKEND", "drawthings").lower().strip()
+    backend = detect_backend()
+    if backend == "none":
+        print("No local SDXL server is running yet.")
+        print("Start ComfyUI (port 8188) OR open Draw Things -> Settings -> enable HTTP Server (port 7860), then re-run.")
+        sys.exit(1)
+
     prompt = custom_prompt or PRESET_SCENES.get(name, name)
     out_file = BG_DIR / f"{name}.png"
     init_file = (BG_DIR / f"{init_name}.png") if init_name else None
@@ -109,14 +142,13 @@ def generate_plate(name: str, custom_prompt: str | None = None, init_name: str |
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
-        print("Usage:")
-        print("  python scripts/generate_backgrounds.py all")
-        print("  python scripts/generate_backgrounds.py village")
-        print("  python scripts/generate_backgrounds.py variant village village_repaired 'Newly repaired palm-leaf roof and bright morning sunlight'")
+        print("Usage: python scripts/generate_backgrounds.py <all|village|palace|temple|classroom|room|outdoor>")
         sys.exit(1)
 
     cmd = sys.argv[1].lower()
-    if cmd == "all":
+    if cmd == "status":
+        print(f"Detected backend: {detect_backend()}")
+    elif cmd == "all":
         for key in ("village", "palace", "temple", "classroom", "room", "outdoor"):
             generate_plate(key)
     elif cmd == "variant" and len(sys.argv) >= 5:
