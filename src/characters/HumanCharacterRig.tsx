@@ -3,12 +3,14 @@ import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
 import { CharacterActor, CharacterPose, HairStyle, OutfitStyle } from '../types/scene';
 import { HeldPropItem } from './CharacterProps';
 
-const POSE_ANGLES: Record<CharacterPose, { lShoulder: number; lElbow: number; rShoulder: number; rElbow: number; headTilt: number }> = {
+const POSE_ANGLES: Record<string, { lShoulder: number; lElbow: number; rShoulder: number; rElbow: number; headTilt: number }> = {
   idle: { lShoulder: 10, lElbow: -12, rShoulder: -10, rElbow: 12, headTilt: 0 },
-  explaining: { lShoulder: 36, lElbow: 48, rShoulder: -46, rElbow: -58, headTilt: -3 },
+  explaining: { lShoulder: 14, lElbow: -16, rShoulder: -52, rElbow: -64, headTilt: -3 },
   thinking_chin: { lShoulder: 12, lElbow: -18, rShoulder: 34, rElbow: 136, headTilt: 6 },
   pointing: { lShoulder: 10, lElbow: -14, rShoulder: -68, rElbow: -28, headTilt: -4 },
   hands_up: { lShoulder: 125, lElbow: 24, rShoulder: -125, rElbow: -24, headTilt: 0 },
+  namaste: { lShoulder: -24, lElbow: -118, rShoulder: 24, rElbow: 118, headTilt: 4 },
+  walking: { lShoulder: 22, lElbow: -20, rShoulder: -22, rElbow: 20, headTilt: -2 },
 };
 
 const renderHair = (hairstyle: HairStyle, hairColor: string) => {
@@ -52,68 +54,62 @@ const renderHair = (hairstyle: HairStyle, hairColor: string) => {
   }
   if (hairstyle === 'side_part') {
     return (
-      <path
-        d="M -62 -84 C -64 -152 64 -150 62 -84 C 48 -116 14 -126 -18 -110 C -38 -118 -54 -108 -62 -84 Z"
-        fill={hairColor}
-      />
+      <g>
+        <path d="M -62 -84 C -64 -152 64 -150 62 -84 C 48 -116 14 -126 -18 -110 C -38 -118 -54 -108 -62 -84 Z" fill={hairColor} />
+        <path d="M -22 -48 Q 0 -55 22 -48" fill="none" stroke={hairColor} strokeWidth={5.5} strokeLinecap="round" />
+      </g>
     );
   }
   return (
-    <path
-      d="M -62 -86 C -64 -148 64 -148 62 -86 C 54 -116 26 -122 0 -116 C -26 -122 -54 -116 -62 -86 Z"
-      fill={hairColor}
-    />
+    <path d="M -62 -86 C -64 -148 64 -148 62 -86 C 54 -116 26 -122 0 -116 C -26 -122 -54 -116 -62 -86 Z" fill={hairColor} />
   );
 };
 
-const renderTorsoOutfit = (outfit: OutfitStyle, primary: string, secondary: string) => {
+const renderBodyOutfit = (outfit: OutfitStyle, primary: string, secondary: string) => {
   if (outfit === 'veshti') {
     return (
       <g>
-        <rect x={106} y={232} width={128} height={116} rx={36} fill={primary} />
-        <path d="M 142 232 L 170 266 L 198 232 Z" fill="rgba(0,0,0,0.12)" />
-        <rect x={106} y={338} width={128} height={108} rx={12} fill="#FFFBEB" stroke="#E2E8F0" strokeWidth={2} />
-        <rect x={106} y={422} width={128} height={10} fill="#F59E0B" />
-        <path d="M 122 232 L 146 232 L 138 352 L 116 352 Z" fill="#FFFBEB" stroke="#F59E0B" strokeWidth={2.5} />
+        <rect x={108} y={232} width={124} height={118} rx={34} fill={primary} />
+        <path d="M 142 232 L 170 264 L 198 232 Z" fill="rgba(0,0,0,0.12)" />
+        <rect x={110} y={344} width={120} height={154} rx={10} fill="#FFFBEB" stroke="#CBD5E1" strokeWidth={2} />
+        <rect x={110} y={482} width={120} height={10} fill="#F59E0B" />
+        <path d="M 122 232 L 144 232 L 138 352 L 116 352 Z" fill="#FFFBEB" stroke="#DC2626" strokeWidth={2.5} />
       </g>
     );
   }
   if (outfit === 'saree') {
     return (
       <g>
-        <rect x={106} y={232} width={128} height={214} rx={38} fill={primary} />
-        <path d="M 114 236 L 226 356 L 226 420 L 110 295 Z" fill={secondary} />
-        <path d="M 114 236 L 226 356" stroke="#FACC15" strokeWidth={5} />
-        <path d="M 110 295 L 226 420" stroke="#FACC15" strokeWidth={4} />
-        <rect x={106} y={426} width={128} height={10} fill="#FACC15" />
+        <rect x={108} y={232} width={124} height={266} rx={36} fill={primary} />
+        <path d="M 114 236 L 226 376 L 226 445 L 110 302 Z" fill={secondary} />
+        <path d="M 114 236 L 226 376" stroke="#FACC15" strokeWidth={5} />
+        <rect x={108} y={482} width={124} height={10} fill="#FACC15" />
       </g>
     );
   }
   if (outfit === 'blazer') {
     return (
       <g>
-        <rect x={106} y={232} width={128} height={214} rx={40} fill={primary} />
+        <rect x={108} y={232} width={124} height={266} rx={38} fill={primary} />
         <path d="M 142 232 L 170 302 L 198 232 Z" fill="#F8FAFC" />
         <path d="M 165 256 L 175 256 L 178 308 L 170 318 L 162 308 Z" fill={secondary} />
-        <path d="M 134 232 L 166 306 L 146 312 Z" fill="rgba(255,255,255,0.14)" />
-        <path d="M 206 232 L 174 306 L 194 312 Z" fill="rgba(255,255,255,0.14)" />
       </g>
     );
   }
   if (outfit === 'student_uniform') {
     return (
       <g>
-        <rect x={106} y={232} width={128} height={114} rx={34} fill="#F8FAFC" />
-        <rect x={106} y={338} width={128} height={108} rx={14} fill={primary} />
+        <rect x={108} y={232} width={124} height={116} rx={32} fill="#F8FAFC" />
+        <rect x={110} y={344} width={120} height={154} rx={12} fill={primary} />
         <path d="M 164 244 L 176 244 L 179 316 L 170 326 L 161 316 Z" fill={secondary} />
-        <rect x={190} y={274} width={22} height={24} rx={4} fill="none" stroke="#94A3B8" strokeWidth={2} />
       </g>
     );
   }
   return (
     <g>
-      <rect x={106} y={232} width={128} height={214} rx={44} fill={primary} />
-      <path d="M 142 232 L 170 264 L 198 232 Z" fill="rgba(255,255,255,0.22)" />
+      <rect x={108} y={232} width={124} height={132} rx={36} fill={primary} />
+      <rect x={114} y={358} width={50} height={140} rx={16} fill="#1E293B" />
+      <rect x={176} y={358} width={50} height={140} rx={16} fill="#1E293B" />
     </g>
   );
 };
@@ -127,28 +123,32 @@ export const HumanCharacterRig: React.FC<{
   const { fps } = useVideoConfig();
   const sec = frame / fps;
 
-  const outfit: OutfitStyle = actor.outfit || 'casual';
-  const hairstyle: HairStyle = actor.hairstyle || (actor.role === 'elder' ? 'elder_bald' : 'short_modern');
+  const outfit: OutfitStyle = actor.outfit || 'veshti';
+  const hairstyle: HairStyle = actor.hairstyle || (actor.role === 'elder' ? 'elder_bald' : 'side_part');
   const skin = actor.skinColor || (actor.role === 'elder' ? '#D69E72' : '#E0A97B');
-  const primary = actor.primaryColor || actor.shirtColor || '#2563EB';
-  const secondary = actor.secondaryColor || '#DC2626';
+  const primary = actor.primaryColor || actor.shirtColor || '#DC2626';
+  const secondary = actor.secondaryColor || '#FACC15';
   const hair = actor.hairColor || (actor.role === 'elder' ? '#CBD5E1' : '#1E1B18');
   const sleeveColor = outfit === 'student_uniform' ? '#F8FAFC' : primary;
 
+  const poseKey = (actor.pose as string) || 'idle';
   const poseSpring = spring({ frame, fps, config: { damping: 16, stiffness: 150, mass: 0.9 } });
-  const target = POSE_ANGLES[actor.pose] || POSE_ANGLES.idle;
-  const speakingGesture = actor.isSpeaking && isAudioActive ? Math.sin(sec * 9) * 9 : 0;
+  const target = POSE_ANGLES[poseKey] || POSE_ANGLES.idle;
+
+  const isWalking = poseKey === 'walking';
+  const walkSwing = isWalking ? Math.sin(sec * 8) * 18 : 0;
+  const speakingGesture = actor.isSpeaking && isAudioActive ? Math.sin(sec * 9) * 10 : 0;
   const idleSway = Math.sin(sec * 2.2) * 3;
 
-  const lShoulder = interpolate(poseSpring, [0, 1], [10, target.lShoulder]) + idleSway;
-  const lElbow = interpolate(poseSpring, [0, 1], [-12, target.lElbow]) - speakingGesture * 0.5;
-  const rShoulder = interpolate(poseSpring, [0, 1], [-10, target.rShoulder]) - idleSway;
+  const lShoulder = interpolate(poseSpring, [0, 1], [10, target.lShoulder]) + idleSway + walkSwing;
+  const lElbow = interpolate(poseSpring, [0, 1], [-12, target.lElbow]) - speakingGesture * 0.4;
+  const rShoulder = interpolate(poseSpring, [0, 1], [-10, target.rShoulder]) - idleSway - walkSwing;
   const rElbow = interpolate(poseSpring, [0, 1], [12, target.rElbow]) + speakingGesture;
   const headTilt =
     interpolate(poseSpring, [0, 1], [0, target.headTilt]) +
     (actor.isSpeaking && isAudioActive ? Math.sin(sec * 7.5) * 2.8 : Math.sin(sec * 1.6) * 1.2);
 
-  const breatheY = Math.sin(sec * 2.8) * 3.5;
+  const breatheY = isWalking ? Math.abs(Math.sin(sec * 8)) * -8 : Math.sin(sec * 2.8) * 3.2;
   const blinkCycle = frame % 190;
   const isBlinking = blinkCycle >= 182 && blinkCycle <= 188;
   const eyeRy = isBlinking ? 1.2 : actor.emotion === 'surprised' ? 11 : 8.5;
@@ -170,9 +170,11 @@ export const HumanCharacterRig: React.FC<{
   const flipTransform = actor.facing === 'left' ? 'translate(340, 0) scale(-1, 1)' : undefined;
 
   return (
-    <svg viewBox="0 0 340 480" width={340 * scale} height={480 * scale} style={{ overflow: 'visible' }}>
+    <svg viewBox="0 0 340 530" width={340 * scale} height={530 * scale} style={{ overflow: 'visible' }}>
       <g transform={flipTransform}>
-        <ellipse cx={170} cy={462} rx={78} ry={14} fill="rgba(0,0,0,0.35)" />
+        <ellipse cx={170} cy={516} rx={78} ry={13} fill="rgba(0,0,0,0.35)" />
+        <rect x={132} y={494} width={28} height={22} rx={8} fill="#78350F" />
+        <rect x={180} y={494} width={28} height={22} rx={8} fill="#78350F" />
 
         <g transform={`translate(0, ${breatheY.toFixed(2)})`}>
           <g transform={`translate(112, 252) rotate(${lShoulder.toFixed(2)})`}>
@@ -183,14 +185,13 @@ export const HumanCharacterRig: React.FC<{
             </g>
           </g>
 
-          {renderTorsoOutfit(outfit, primary, secondary)}
+          {renderBodyOutfit(outfit, primary, secondary)}
           <rect x={156} y={206} width={28} height={36} rx={12} fill={skin} />
 
           <g transform={`translate(170, 214) rotate(${headTilt.toFixed(2)})`}>
             <circle cx={-64} cy={-76} r={14} fill={skin} />
             <circle cx={64} cy={-76} r={14} fill={skin} />
             <ellipse cx={0} cy={-78} rx={62} ry={72} fill={skin} />
-
             {renderHair(hairstyle, hair)}
 
             <ellipse cx={-23} cy={-82} rx={8.5} ry={eyeRy} fill="#0F172A" />
