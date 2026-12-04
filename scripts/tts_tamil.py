@@ -1,6 +1,8 @@
+from __future__ import annotations
 import asyncio
 import json
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -17,6 +19,51 @@ def get_mp3_duration_ms(mp3_path: Path) -> int:
     except Exception:
         pass
     return 0
+
+def convert_to_wav_16k(mp3_path: Path, wav_path: Path) -> bool:
+    wav_path.parent.mkdir(parents=True, exist_ok=True)
+    if shutil.which("ffmpeg"):
+        res = subprocess.run(
+            ["ffmpeg", "-y", "-i", str(mp3_path), "-ar", "16000", "-ac", "1", str(wav_path)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+        return res.returncode == 0 and wav_path.exists()
+    if shutil.which("afconvert"):
+        res = subprocess.run(
+            ["afconvert", "-f", "WAVE", "-d", "LEI16@16000", "-c", "1", str(mp3_path), str(wav_path)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+        return res.returncode == 0 and wav_path.exists()
+    return False
+
+def extract_rhubarb_visemes(mp3_path: Path, temp_dir: Path) -> list[dict]:
+    rhubarb_bin = Path("bin/rhubarb")
+    if not rhubarb_bin.exists():
+        return []
+    wav_path = temp_dir / f"{mp3_path.stem}_rhubarb.wav"
+    lip_json = temp_dir / f"{mp3_path.stem}_rhubarb.json"
+    try:
+        if not convert_to_wav_16k(mp3_path, wav_path):
+            return []
+        res = subprocess.run(
+            [str(rhubarb_bin), "-r", "phonetic", "-f", "json", str(wav_path), "-o", str(lip_json)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+        if res.returncode == 0 and lip_json.exists():
+            data = json.loads(lip_json.read_text(encoding="utf-8"))
+            return data.get("mouthCues", [])
+    finally:
+        if wav_path.exists():
+            wav_path.unlink()
+        if lip_json.exists():
+            lip_json.unlink()
+    return []
 
 async def synthesize_tamil(text: str, mp3_out: Path, timings_out: Path, rate: str = "+4%"):
     mp3_out.parent.mkdir(parents=True, exist_ok=True)
@@ -60,9 +107,16 @@ async def synthesize_tamil(text: str, mp3_out: Path, timings_out: Path, rate: st
             })
             cursor_ms += span
 
+    mouth_cues = extract_rhubarb_visemes(mp3_out, timings_out.parent)
     total_ms = max(actual_ms, word_timings[-1]["endMs"] + 350 if word_timings else 10000)
-    timings_out.write_text(json.dumps({"voice": VOICE, "totalDurationMs": total_ms, "words": word_timings}, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"Saved Tamil audio -> {mp3_out} ({len(word_timings)} synced words, {total_ms}ms)")
+    payload = {
+        "voice": VOICE,
+        "totalDurationMs": total_ms,
+        "words": word_timings,
+        "mouthCues": mouth_cues,
+    }
+    timings_out.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"Saved Tamil audio -> {mp3_out} ({len(word_timings)} words, {len(mouth_cues)} Rhubarb visemes, {total_ms}ms)")
 
 if __name__ == "__main__":
     if len(sys.argv) < 4:

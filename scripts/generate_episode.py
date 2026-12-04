@@ -199,7 +199,7 @@ def build_manifest(spec: dict, slug: str, genre: str, cast: dict | None = None) 
         "youtubeDescription": spec.get("youtubeDescription") or f"{title} #TamilStories #Shorts",
         "youtubeTags": spec.get("youtubeTags") or ["shorts", "tamil", "logical stories"],
         "fps": 60, "width": 1080, "height": 1920, "audioFile": audio_rel,
-        "cast": cast, "words": tdata["words"], "scenes": built,
+        "cast": cast, "words": tdata["words"], "mouthCues": tdata.get("mouthCues", []), "scenes": built,
     }
     mpath = Path("out") / f"{slug}_manifest.json"
     mpath.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")

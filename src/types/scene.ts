@@ -6,6 +6,14 @@ export interface WordTiming {
   endMs: number;
 }
 
+export type MouthShape = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'X';
+
+export interface MouthCue {
+  start: number;
+  end: number;
+  value: MouthShape;
+}
+
 export interface CameraKeyframe {
   frame: number;
   zoom: number;
@@ -92,7 +100,7 @@ export interface TimelineSceneData {
 }
 
 export type CharacterEmotion = 'neutral' | 'thinking' | 'surprised' | 'happy' | 'confused' | 'explaining';
-export type CharacterPose = 'idle' | 'explaining' | 'thinking_chin' | 'pointing' | 'hands_up';
+export type CharacterPose = 'idle' | 'explaining' | 'thinking_chin' | 'pointing' | 'hands_up' | 'namaste' | 'walking';
 export type OutfitStyle = 'casual' | 'veshti' | 'saree' | 'blazer' | 'student_uniform';
 export type HairStyle = 'short_modern' | 'side_part' | 'bun_flowers' | 'braid' | 'elder_bald' | 'turban';
 export type HeldProp = 'none' | 'magnifying_glass' | 'locked_chest' | 'clock' | 'book' | 'torch' | 'scroll';
@@ -133,6 +141,9 @@ export interface CharacterActor {
 export interface DialogueSceneData {
   kind: 'dialogue';
   setting: DialogueSetting;
+  shotType?: 'wide' | 'medium' | 'closeup';
+  backgroundImage?: string;
+  weather?: 'clear' | 'rain' | 'storm' | 'night' | 'golden';
   chapterBadgeTa: string;
   bubbleTextTa: string;
   speakerNameTa?: string;
@@ -168,5 +179,6 @@ export interface EpisodeManifest {
   audioFile: string;
   cast?: Record<string, CastProfile>;
   words: WordTiming[];
+  mouthCues?: MouthCue[];
   scenes: AnimatedScene[];
 }

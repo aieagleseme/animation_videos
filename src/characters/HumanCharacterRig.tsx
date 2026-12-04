@@ -1,6 +1,6 @@
 import React from 'react';
 import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
-import { CharacterActor, CharacterPose, HairStyle, OutfitStyle } from '../types/scene';
+import { CharacterActor, CharacterEmotion, HairStyle, MouthShape, OutfitStyle } from '../types/scene';
 import { HeldPropItem } from './CharacterProps';
 
 const POSE_ANGLES: Record<string, { lShoulder: number; lElbow: number; rShoulder: number; rElbow: number; headTilt: number }> = {
@@ -114,11 +114,78 @@ const renderBodyOutfit = (outfit: OutfitStyle, primary: string, secondary: strin
   );
 };
 
+const renderVisemeMouth = (viseme: MouthShape, emotion: CharacterEmotion) => {
+  switch (viseme) {
+    case 'A':
+      return (
+        <g>
+          <path d="M -17 -38 Q 0 -35 17 -38" fill="none" stroke="#5C1916" strokeWidth={4.5} strokeLinecap="round" />
+          <path d="M -10 -34 Q 0 -32 10 -34" fill="none" stroke="rgba(120, 50, 40, 0.35)" strokeWidth={2} strokeLinecap="round" />
+        </g>
+      );
+    case 'B':
+      return (
+        <g>
+          <rect x={-16} y={-44} width={32} height={11} rx={5.5} fill="#FFFFFF" stroke="#5C1916" strokeWidth={2.5} />
+          <line x1={-15} y1={-38.5} x2={15} y2={-38.5} stroke="#CBD5E1" strokeWidth={1.6} />
+        </g>
+      );
+    case 'C':
+      return (
+        <g>
+          <ellipse cx={0} cy={-38} rx={16} ry={9.5} fill="#7F1D1D" stroke="#450A0A" strokeWidth={2.5} />
+          <path d="M -11 -44 Q 0 -42 11 -44 L 9 -41 Q 0 -40 -9 -41 Z" fill="#FFFFFF" />
+          <ellipse cx={0} cy={-32} rx={8.5} ry={3.5} fill="#F43F5E" />
+        </g>
+      );
+    case 'D':
+      return (
+        <g>
+          <ellipse cx={0} cy={-36} rx={17} ry={13.5} fill="#7F1D1D" stroke="#450A0A" strokeWidth={2.5} />
+          <path d="M -12 -45 Q 0 -43 12 -45 L 10 -41 Q 0 -40 -10 -41 Z" fill="#FFFFFF" />
+          <ellipse cx={0} cy={-28} rx={10} ry={5} fill="#F43F5E" />
+        </g>
+      );
+    case 'E':
+      return (
+        <ellipse cx={0} cy={-37} rx={11.5} ry={10.5} fill="#7F1D1D" stroke="#450A0A" strokeWidth={2.5} />
+      );
+    case 'F':
+      return (
+        <g>
+          <path d="M -15 -40 Q 0 -37 15 -40" fill="none" stroke="#5C1916" strokeWidth={3.5} strokeLinecap="round" />
+          <rect x={-11} y={-41} width={22} height={5} rx={2} fill="#FFFFFF" stroke="#5C1916" strokeWidth={1.5} />
+        </g>
+      );
+    case 'G':
+      return (
+        <g>
+          <ellipse cx={0} cy={-38} rx={15} ry={8} fill="#7F1D1D" stroke="#450A0A" strokeWidth={2.5} />
+          <path d="M -8 -36 Q 0 -43 8 -36" fill="none" stroke="#FB7185" strokeWidth={4} strokeLinecap="round" />
+        </g>
+      );
+    case 'H':
+      return (
+        <ellipse cx={0} cy={-37} rx={7.5} ry={8} fill="#7F1D1D" stroke="#450A0A" strokeWidth={2.5} />
+      );
+    case 'X':
+    default:
+      if (emotion === 'happy' || emotion === 'explaining') {
+        return <path d="M -18 -42 Q 0 -24 18 -42" fill="none" stroke="#7F1D1D" strokeWidth={4.5} strokeLinecap="round" />;
+      }
+      if (emotion === 'surprised') {
+        return <circle cx={0} cy={-38} r={9} fill="#7F1D1D" />;
+      }
+      return <path d="M -14 -38 Q 0 -42 14 -36" fill="none" stroke="#7F1D1D" strokeWidth={4} strokeLinecap="round" />;
+  }
+};
+
 export const HumanCharacterRig: React.FC<{
   actor: CharacterActor;
   isAudioActive: boolean;
+  activeViseme?: MouthShape;
   scale?: number;
-}> = ({ actor, isAudioActive, scale = 1 }) => {
+}> = ({ actor, isAudioActive, activeViseme = 'X', scale = 1 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const sec = frame / fps;
@@ -135,9 +202,10 @@ export const HumanCharacterRig: React.FC<{
   const poseSpring = spring({ frame, fps, config: { damping: 16, stiffness: 150, mass: 0.9 } });
   const target = POSE_ANGLES[poseKey] || POSE_ANGLES.idle;
 
+  const isActivelyTalking = actor.isSpeaking && (activeViseme !== 'X' || isAudioActive);
   const isWalking = poseKey === 'walking';
   const walkSwing = isWalking ? Math.sin(sec * 8) * 18 : 0;
-  const speakingGesture = actor.isSpeaking && isAudioActive ? Math.sin(sec * 9) * 10 : 0;
+  const speakingGesture = isActivelyTalking ? Math.sin(sec * 9) * 10 : 0;
   const idleSway = Math.sin(sec * 2.2) * 3;
 
   const lShoulder = interpolate(poseSpring, [0, 1], [10, target.lShoulder]) + idleSway + walkSwing;
@@ -146,17 +214,21 @@ export const HumanCharacterRig: React.FC<{
   const rElbow = interpolate(poseSpring, [0, 1], [12, target.rElbow]) + speakingGesture;
   const headTilt =
     interpolate(poseSpring, [0, 1], [0, target.headTilt]) +
-    (actor.isSpeaking && isAudioActive ? Math.sin(sec * 7.5) * 2.8 : Math.sin(sec * 1.6) * 1.2);
+    (isActivelyTalking ? Math.sin(sec * 7.5) * 2.8 : Math.sin(sec * 1.6) * 1.2);
 
   const breatheY = isWalking ? Math.abs(Math.sin(sec * 8)) * -8 : Math.sin(sec * 2.8) * 3.2;
   const blinkCycle = frame % 190;
   const isBlinking = blinkCycle >= 182 && blinkCycle <= 188;
   const eyeRy = isBlinking ? 1.2 : actor.emotion === 'surprised' ? 11 : 8.5;
 
-  const mouthOpen =
-    actor.isSpeaking && isAudioActive
-      ? 4 + Math.abs(Math.sin(frame * 0.48) * Math.cos(frame * 0.21)) * 11
-      : 0;
+  const resolvedViseme: MouthShape =
+    !actor.isSpeaking
+      ? 'X'
+      : activeViseme !== 'X'
+      ? activeViseme
+      : isAudioActive
+      ? (['B', 'C', 'D', 'E', 'C'][Math.floor(frame / 4) % 5] as MouthShape)
+      : 'X';
 
   const browOffset = {
     neutral: { lRot: 0, rRot: 0, y: -104 },
@@ -220,15 +292,7 @@ export const HumanCharacterRig: React.FC<{
 
             <path d="M 0 -74 L -5 -58 L 5 -58" fill="none" stroke="rgba(120, 65, 30, 0.45)" strokeWidth={3.2} strokeLinecap="round" />
 
-            {mouthOpen > 1 ? (
-              <ellipse cx={0} cy={-38} rx={16} ry={mouthOpen} fill="#7F1D1D" stroke="#450A0A" strokeWidth={2.5} />
-            ) : actor.emotion === 'happy' || actor.emotion === 'explaining' ? (
-              <path d="M -18 -42 Q 0 -24 18 -42" fill="none" stroke="#7F1D1D" strokeWidth={4.5} strokeLinecap="round" />
-            ) : actor.emotion === 'surprised' ? (
-              <circle cx={0} cy={-38} r={9} fill="#7F1D1D" />
-            ) : (
-              <path d="M -14 -38 Q 0 -42 14 -36" fill="none" stroke="#7F1D1D" strokeWidth={4} strokeLinecap="round" />
-            )}
+            {renderVisemeMouth(resolvedViseme, actor.emotion)}
           </g>
 
           <g transform={`translate(228, 252) rotate(${rShoulder.toFixed(2)})`}>

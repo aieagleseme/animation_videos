@@ -2,7 +2,7 @@ import React from 'react';
 import { Img, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
 import { HumanCharacterRig } from '../characters/HumanCharacterRig';
 import { AmbientParticleField, LivingElement } from '../engine/MotionPrimitives';
-import { CastProfile, CharacterActor, DialogueSceneData, DialogueSetting, WordTiming } from '../types/scene';
+import { CastProfile, CharacterActor, DialogueSceneData, DialogueSetting, MouthCue, MouthShape, WordTiming } from '../types/scene';
 
 const SETTING_THEMES: Record<
   DialogueSetting,
@@ -20,21 +20,21 @@ export const CharacterDialogueStage: React.FC<{
   data: DialogueSceneData;
   globalFrame: number;
   words: WordTiming[];
+  mouthCues?: MouthCue[];
   cast?: Record<string, CastProfile>;
-}> = ({ data, globalFrame, words, cast }) => {
+}> = ({ data, globalFrame, words, mouthCues = [], cast }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const currentMs = (globalFrame / fps) * 1000;
+  const currentSec = globalFrame / fps;
+  const currentMs = currentSec * 1000;
+
   const isAudioActive = words.some((w) => currentMs >= w.startMs - 40 && currentMs <= w.endMs + 60);
+  const currentCue = mouthCues.find((c) => currentSec >= c.start && currentSec <= c.end);
+  const activeViseme: MouthShape = currentCue ? currentCue.value : 'X';
 
   const theme = SETTING_THEMES[data.setting] || SETTING_THEMES.village;
-  const ext = data as DialogueSceneData & {
-    shotType?: 'wide' | 'medium' | 'closeup';
-    backgroundImage?: string;
-    weather?: 'clear' | 'rain' | 'storm' | 'night' | 'golden';
-  };
-  const shotType = ext.shotType || 'medium';
-  const weather = ext.weather || 'clear';
+  const shotType = data.shotType || 'medium';
+  const weather = data.weather || 'clear';
 
   const resolvedActors: CharacterActor[] = (data.actors || []).slice(0, shotType === 'closeup' ? 1 : 2).map((actor, idx) => {
     const profile = cast?.[actor.id];
@@ -58,9 +58,9 @@ export const CharacterDialogueStage: React.FC<{
 
   return (
     <div style={{ width: '100%', height: '100%', background: theme.bg, position: 'relative', overflow: 'hidden' }}>
-      {ext.backgroundImage ? (
+      {data.backgroundImage ? (
         <Img
-          src={staticFile(ext.backgroundImage)}
+          src={staticFile(data.backgroundImage)}
           style={{
             position: 'absolute',
             inset: 0,
@@ -142,7 +142,12 @@ export const CharacterDialogueStage: React.FC<{
       >
         {resolvedActors.map((actor, idx) => (
           <div key={actor.id || idx} style={{ transform: `scale(${actor.isSpeaking ? 1.03 : 0.97})` }}>
-            <HumanCharacterRig actor={actor} isAudioActive={isAudioActive} scale={stageScale} />
+            <HumanCharacterRig
+              actor={actor}
+              isAudioActive={isAudioActive}
+              activeViseme={actor.isSpeaking ? activeViseme : 'X'}
+              scale={stageScale}
+            />
           </div>
         ))}
       </div>

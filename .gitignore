@@ -11,3 +11,4 @@ dist/
 !tsconfig.json
 !config.example.json
 credentials/
+bin/

@@ -25,7 +25,13 @@ export const UniversalShort: React.FC<{ manifest: EpisodeManifest }> = ({ manife
             {scene.payload.kind === 'fact' && <FactMetricStage data={scene.payload} />}
             {scene.payload.kind === 'timeline' && <TimelineHistoryStage data={scene.payload} />}
             {scene.payload.kind === 'dialogue' && (
-              <CharacterDialogueStage data={scene.payload} globalFrame={frame} words={manifest.words} cast={manifest.cast} />
+              <CharacterDialogueStage
+                data={scene.payload}
+                globalFrame={frame}
+                words={manifest.words}
+                mouthCues={manifest.mouthCues}
+                cast={manifest.cast}
+              />
             )}
           </CameraRig>
         </Sequence>
