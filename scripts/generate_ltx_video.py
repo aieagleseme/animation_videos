@@ -21,7 +21,7 @@ def render_ltx_pack(prompt_json_path: Path, ref_image: Path | None = None) -> Pa
     clips_dir.mkdir(parents=True, exist_ok=True)
 
     ltx_py = os.getenv("LTX_PYTHON", ".venv_mlx/bin/python")
-    model_repo = os.getenv("LTX_MODEL_REPO", "PocketAiHub/LTX-2.3-Distilled-MLX")
+    model_repo = os.getenv("LTX_MODEL_REPO", "default").strip()
     width = os.getenv("LTX_WIDTH", "512")
     height = os.getenv("LTX_HEIGHT", "896")
     num_frames = os.getenv("LTX_NUM_FRAMES", "97")
@@ -33,18 +33,19 @@ def render_ltx_pack(prompt_json_path: Path, ref_image: Path | None = None) -> Pa
 
     for idx, sc in enumerate(scenes, start=1):
         clip_out = clips_dir / f"scene_{idx}.mp4"
-        print(f"[{idx}/{len(scenes)}] Rendering Scene {idx} with LTX-2.3 MLX ({width}x{height}, {num_frames} frames)...")
+        print(f"[{idx}/{len(scenes)}] Rendering Scene {idx} with LTX MLX ({width}x{height}, {num_frames} frames)...")
         cmd = [
             "caffeinate", "-i",
             ltx_py, "-m", "mlx_video.generate_av",
             "--prompt", sc.get("videoPrompt", ""),
-            "--model-repo", model_repo,
             "--width", str(width),
             "--height", str(height),
             "--num-frames", str(num_frames),
             "--fps", str(fps),
             "--output-path", str(clip_out),
         ]
+        if model_repo and model_repo.lower() != "default":
+            cmd.extend(["--model-repo", model_repo])
         if ref_image and ref_image.exists():
             cmd.extend(["--image", str(ref_image), "--image-strength", "0.8"])
         subprocess.run(cmd, check=True)
@@ -67,7 +68,7 @@ def render_ltx_pack(prompt_json_path: Path, ref_image: Path | None = None) -> Pa
         ],
         check=True,
     )
-    print(f"Final 1080x1920 60fps LTX-2.3 Short -> {final_short}")
+    print(f"Final 1080x1920 60fps LTX Short -> {final_short}")
     return final_short
 
 if __name__ == "__main__":
