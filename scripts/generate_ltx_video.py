@@ -1,3 +1,4 @@
+from __future__ import annotations
 import json
 import os
 import subprocess
@@ -13,7 +14,7 @@ def unload_ollama():
         if model:
             subprocess.run(["ollama", "stop", model], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
 
-def render_ltx_pack(prompt_json_path: Path, ref_image: Path | None = None):
+def render_ltx_pack(prompt_json_path: Path, ref_image: Path | None = None) -> Path:
     pack = json.loads(prompt_json_path.read_text(encoding="utf-8"))
     slug = prompt_json_path.stem.replace("_veo_prompts", "")
     clips_dir = Path("out") / f"{slug}_clips"
@@ -26,21 +27,17 @@ def render_ltx_pack(prompt_json_path: Path, ref_image: Path | None = None):
     num_frames = os.getenv("LTX_NUM_FRAMES", "97")
     fps = os.getenv("LTX_FPS", "24")
 
-    if not Path(ltx_py).exists():
-        raise FileNotFoundError(f"MLX Python not found at {ltx_py}. Run Step 1 to create .venv_mlx.")
-
     unload_ollama()
     clip_files = []
+    scenes = pack.get("scenes", [])
 
-    for idx, sc in enumerate(pack.get("scenes", []), start=1):
+    for idx, sc in enumerate(scenes, start=1):
         clip_out = clips_dir / f"scene_{idx}.mp4"
-        prompt_text = sc.get("videoPrompt", "")
-        print(f"[{idx}/{len(pack.get('scenes', []))}] Rendering Scene {idx} with LTX-2.3 MLX ({width}x{height}, {num_frames} frames)...")
-
+        print(f"[{idx}/{len(scenes)}] Rendering Scene {idx} with LTX-2.3 MLX ({width}x{height}, {num_frames} frames)...")
         cmd = [
             "caffeinate", "-i",
             ltx_py, "-m", "mlx_video.generate_av",
-            "--prompt", prompt_text,
+            "--prompt", sc.get("videoPrompt", ""),
             "--model-repo", model_repo,
             "--width", str(width),
             "--height", str(height),
@@ -50,7 +47,6 @@ def render_ltx_pack(prompt_json_path: Path, ref_image: Path | None = None):
         ]
         if ref_image and ref_image.exists():
             cmd.extend(["--image", str(ref_image), "--image-strength", "0.8"])
-
         subprocess.run(cmd, check=True)
         clip_files.append(clip_out)
 
@@ -60,10 +56,7 @@ def render_ltx_pack(prompt_json_path: Path, ref_image: Path | None = None):
     raw_joined = Path("out") / f"{slug}_ltx_raw.mp4"
     final_short = Path("out") / f"{slug}_ltx_1080x1920.mp4"
 
-    subprocess.run(
-        ["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(concat_list), "-c", "copy", str(raw_joined)],
-        check=True,
-    )
+    subprocess.run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(concat_list), "-c", "copy", str(raw_joined)], check=True)
     subprocess.run(
         [
             "ffmpeg", "-y", "-i", str(raw_joined),
@@ -74,7 +67,7 @@ def render_ltx_pack(prompt_json_path: Path, ref_image: Path | None = None):
         ],
         check=True,
     )
-    print(f"Final 1080x1920 60fps LTX-2.3 Short ready -> {final_short}")
+    print(f"Final 1080x1920 60fps LTX-2.3 Short -> {final_short}")
     return final_short
 
 if __name__ == "__main__":
